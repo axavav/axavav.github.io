@@ -1,0 +1,885 @@
+<!DOCTYPE html><html lang="ru"><head>
+  <meta charset="UTF-8">
+  <title>16 таблиц истинности, электрические схемы и диаграммы Эйлера — Венна</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: #ffffff;
+      color: #111111;
+      margin: 24px auto;
+      max-width: 1120px;
+      padding: 0 16px;
+      line-height: 1.45;
+    }
+    h1 {
+      font-size: 22px;
+      margin-bottom: 6px;
+    }
+    p.subtitle {
+      color: #555555;
+      margin-top: 0;
+      margin-bottom: 20px;
+      font-size: 14px;
+    }
+    .ov {
+      text-decoration: overline;
+      text-underline-offset: 2px;
+    }
+    .intro-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+    .card {
+      border: 1px solid #d8d8d8;
+      border-radius: 6px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      background-color: #fafafa;
+    }
+    .intro-grid .card {
+      margin-bottom: 0;
+    }
+    .card-header {
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+    }
+    .formulas {
+      font-size: 14px;
+      color: #333333;
+    }
+    .formulas span {
+      margin-right: 16px;
+    }
+    .content-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 24px;
+    }
+    table {
+      border-collapse: collapse;
+      background-color: #ffffff;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid #bbbbbb;
+      padding: 6px 14px;
+      text-align: center;
+    }
+    th {
+      background-color: #eeeeee;
+      font-weight: 600;
+    }
+    tr.active-row {
+      background-color: #fff3b0;
+      font-weight: 700;
+    }
+    .circuit-box, .venn-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    svg.circuit, svg.venn {
+      background-color: #ffffff;
+      border: 1px solid #dddddd;
+      border-radius: 4px;
+      user-select: none;
+    }
+    .venn-caption {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #555555;
+      text-align: center;
+      max-width: 210px;
+    }
+    .controls {
+      margin-top: 8px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+    }
+    button.btn-input {
+      padding: 5px 12px;
+      font-size: 13px;
+      border: 1px solid #999999;
+      border-radius: 4px;
+      background-color: #ffffff;
+      cursor: pointer;
+    }
+    button.btn-input.on {
+      background-color: #ffe066;
+      border-color: #cc9900;
+      font-weight: 700;
+    }
+    .no-btn-note {
+      font-size: 13px;
+      color: #666666;
+      font-style: italic;
+      padding: 4px 8px;
+      background-color: #efefef;
+      border-radius: 4px;
+    }
+    .clickable-switch {
+      cursor: pointer;
+    }
+    .transistor-desc {
+      font-size: 13px;
+      color: #444444;
+      margin-top: 8px;
+      text-align: center;
+    }
+  </style></head><body>
+
+  <h1>16 булевых функций от двух переменных</h1>
+  <p class="subtitle">
+    <b>NPN</b> — нормально-разомкнутый ключ (пропускает ток при подаче <b>1</b> на базу).
+    <b>PNP</b> — нормально-замкнутый ключ (пропускает ток при <b>0</b> на базе и закрывается при подаче <b>1</b>).
+  </p>
+
+  <!-- Вводный блок: схемы NPN и PNP транзисторов -->
+  <div class="intro-grid" id="transistors-intro"></div>
+
+  <div id="app"></div>
+
+  <script>
+    // Общая функция отрисовки лампы накаливания (колба + вольфрамовая спираль + цоколь)
+    function renderBulbSVG(cx, cy, isLit, topWireColor, botWireColor) {
+      const bulbFill = isLit ? "#ffdf33" : "#f1f3f5";
+      const filamentColor = isLit ? "#d9381e" : "#555555";
+      const bulbGlow = isLit
+        ? `<circle cx="${cx}" cy="${cy - 3}" r="25" fill="#ffe666" opacity="0.55"/>`
+        : "";
+
+      return `
+        <line x1="${cx}" y1="30" x2="${cx}" y2="${cy - 21}" stroke="${topWireColor}" stroke-width="2.5"/>
+        <line x1="${cx}" y1="${cy + 20}" x2="${cx}" y2="135" stroke="${botWireColor}" stroke-width="2.5"/>
+        ${bulbGlow}
+        <circle cx="${cx}" cy="${cy - 3}" r="18" fill="${bulbFill}" stroke="#222222" stroke-width="2"/>
+        <rect x="${cx - 7}" y="${cy + 13}" width="14" height="7" rx="1.5" fill="#adb5bd" stroke="#222222" stroke-width="1.5"/>
+        <polyline points="${cx - 4},${cy + 13} ${cx - 6},${cy - 2} ${cx - 3},${cy - 7} ${cx},${cy - 2} ${cx + 3},${cy - 7} ${cx + 6},${cy - 2} ${cx + 4},${cy + 13}"
+                  fill="none" stroke="${filamentColor}" stroke-width="1.7" stroke-linejoin="round"/>
+      `;
+    }
+
+    const transistorState = { npn: 0, pnp: 0 };
+
+    function toggleDemoTransistor(type) {
+      transistorState[type] = 1 - transistorState[type];
+      renderTransistorsIntro();
+    }
+
+    function renderTransistorsIntro() {
+      const npnBase = transistorState.npn;
+      const npnLit = npnBase === 1;
+
+      const pnpBase = transistorState.pnp;
+      const pnpLit = pnpBase === 0;
+
+      const container = document.getElementById("transistors-intro");
+      container.innerHTML = `
+        <!-- Карточка NPN: К и Б соединены с +, Э — с анодом лампы, катод лампы — с − -->
+        <div class="card">
+          <div class="card-title">NPN-транзистор (нормально-разомкнутый ключ)</div>
+          <div class="circuit-box" style="margin-top: 10px;">
+            <svg class="circuit" width="380" height="165" viewBox="0 0 380 165">
+              <!-- Батарея слева (x = 40) -->
+              <line x1="40" y1="30" x2="40" y2="68" stroke="#d9381e" stroke-width="2.5"/>
+              <line x1="26" y1="68" x2="54" y2="68" stroke="#111111" stroke-width="3"/>
+              <line x1="33" y1="77" x2="47" y2="77" stroke="#111111" stroke-width="3"/>
+              <line x1="26" y1="86" x2="54" y2="86" stroke="#111111" stroke-width="3"/>
+              <line x1="33" y1="95" x2="47" y2="95" stroke="#111111" stroke-width="3"/>
+              <line x1="40" y1="95" x2="40" y2="135" stroke="#222222" stroke-width="2.5"/>
+              <text x="19" y="63" font-size="13" font-weight="700" fill="#d9381e">+</text>
+              <text x="20" y="108" font-size="14" font-weight="700" fill="#222222">−</text>
+
+              <!-- Провод от + батареи только к Коллектору (К) NPN-транзистора -->
+              <line x1="40" y1="30" x2="205" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+              <line x1="205" y1="30" x2="205" y2="54" stroke="#d9381e" stroke-width="2.5"/>
+
+              <!-- Кнопка управления Базой идёт от + батареи к Базе (Б) -->
+              <g class="clickable-switch" onclick="toggleDemoTransistor('npn')">
+                <rect x="65" y="25" width="115" height="68" fill="transparent"/>
+                <polyline points="85,30 85,82" fill="none" stroke="#d9381e" stroke-width="2"/>
+                <circle cx="85" cy="30" r="3" fill="#d9381e"/>
+                <circle cx="85" cy="82" r="3" fill="#d9381e"/>
+                <circle cx="118" cy="82" r="3" fill="${npnBase ? "#1a7f37" : "#222222"}"/>
+                ${npnBase
+                  ? `<line x1="85" y1="82" x2="118" y2="82" stroke="#1a7f37" stroke-width="3"/>`
+                  : `<line x1="85" y1="82" x2="114" y2="69" stroke="#444444" stroke-width="2.5"/>`}
+                <line x1="118" y1="82" x2="173" y2="82" stroke="${npnBase ? "#1a7f37" : "#222222"}" stroke-width="2"/>
+                <text x="102" y="101" text-anchor="middle" font-size="11" font-weight="700" fill="#111111">Кнопка = ${npnBase} (+)</text>
+              </g>
+
+              <!-- Символ NPN-транзистора (центр x=195, y=82) -->
+              <circle cx="195" cy="82" r="22" fill="#ffffff" stroke="#222222" stroke-width="1.8"/>
+              <line x1="186" y1="70" x2="186" y2="94" stroke="#111111" stroke-width="3"/>
+              <line x1="173" y1="82" x2="186" y2="82" stroke="${npnBase ? "#1a7f37" : "#222222"}" stroke-width="2"/>
+              <line x1="186" y1="76" x2="205" y2="63" stroke="#d9381e" stroke-width="2"/>
+              <line x1="205" y1="54" x2="205" y2="63" stroke="#d9381e" stroke-width="2"/>
+              <line x1="186" y1="88" x2="205" y2="101" stroke="${npnLit ? "#d9381e" : "#222222"}" stroke-width="2"/>
+              <polygon points="205,101 196,99 200,93" fill="${npnLit ? "#d9381e" : "#222222"}"/>
+
+              <!-- Подписи выводов транзистора -->
+              <text x="163" y="75" font-size="12" font-weight="700" fill="#0b5394">Б (База)</text>
+              <text x="220" y="56" font-size="12" font-weight="700" fill="#0b5394">К (Коллектор)</text>
+              <text x="220" y="113" font-size="12" font-weight="700" fill="#0b5394">Э (Эмиттер)</text>
+
+              <!-- От Эмиттера (Э) провод идёт только к аноду (верхнему выводу) лампы -->
+              <polyline points="205,101 205,118 265,118 265,30 335,30" fill="none" stroke="${npnLit ? "#d9381e" : "#222222"}" stroke-width="2.5"/>
+
+              <!-- От катода (нижнего вывода) лампы провод идёт напрямую к − батареи -->
+              <line x1="40" y1="135" x2="335" y2="135" stroke="${npnLit ? "#d9381e" : "#222222"}" stroke-width="2.5"/>
+
+              ${renderBulbSVG(335, 80, npnLit, npnLit ? "#d9381e" : "#222222", npnLit ? "#d9381e" : "#222222")}
+            </svg>
+            <div class="controls">
+              <button class="btn-input ${npnBase ? "on" : ""}" onclick="toggleDemoTransistor('npn')">
+                Сигнал на Базу (Б): ${npnBase} — лампа ${npnLit ? "горит (1)" : "не горит (0)"}
+              </button>
+            </div>
+            <div class="transistor-desc">
+              К + подключены только <b>К</b> и кнопка <b>Б</b>; <b>Э</b> идёт на анод лампы, а катод лампы — на <b>−</b>.
+            </div>
+          </div>
+        </div>
+
+        <!-- Карточка PNP: Э соединен с +, кнопка Б — с −, К — с анодом лампы, катод лампы — с − -->
+        <div class="card">
+          <div class="card-title">PNP-транзистор (нормально-замкнутый ключ)</div>
+          <div class="circuit-box" style="margin-top: 10px;">
+            <svg class="circuit" width="380" height="165" viewBox="0 0 380 165">
+              <!-- Батарея слева (x = 40) -->
+              <line x1="40" y1="30" x2="40" y2="68" stroke="#d9381e" stroke-width="2.5"/>
+              <line x1="26" y1="68" x2="54" y2="68" stroke="#111111" stroke-width="3"/>
+              <line x1="33" y1="77" x2="47" y2="77" stroke="#111111" stroke-width="3"/>
+              <line x1="26" y1="86" x2="54" y2="86" stroke="#111111" stroke-width="3"/>
+              <line x1="33" y1="95" x2="47" y2="95" stroke="#111111" stroke-width="3"/>
+              <line x1="40" y1="95" x2="40" y2="135" stroke="#222222" stroke-width="2.5"/>
+              <text x="19" y="63" font-size="13" font-weight="700" fill="#d9381e">+</text>
+              <text x="20" y="108" font-size="14" font-weight="700" fill="#222222">−</text>
+
+              <!-- Провод от + батареи только к Эмиттеру (Э) PNP-транзистора -->
+              <line x1="40" y1="30" x2="205" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+              <line x1="205" y1="30" x2="205" y2="54" stroke="#d9381e" stroke-width="2.5"/>
+
+              <!-- Кнопка управления Базой идёт от − батареи к Базе (Б) -->
+              <g class="clickable-switch" onclick="toggleDemoTransistor('pnp')">
+                <rect x="65" y="65" width="115" height="72" fill="transparent"/>
+                <polyline points="85,135 85,82" fill="none" stroke="#222222" stroke-width="2"/>
+                <circle cx="85" cy="135" r="3" fill="#222222"/>
+                <circle cx="85" cy="82" r="3" fill="#222222"/>
+                <circle cx="118" cy="82" r="3" fill="${pnpBase ? "#1a7f37" : "#222222"}"/>
+                ${pnpBase
+                  ? `<line x1="85" y1="82" x2="118" y2="82" stroke="#1a7f37" stroke-width="3"/>`
+                  : `<line x1="85" y1="82" x2="114" y2="69" stroke="#444444" stroke-width="2.5"/>`}
+                <line x1="118" y1="82" x2="173" y2="82" stroke="${pnpBase ? "#1a7f37" : "#222222"}" stroke-width="2"/>
+                <text x="102" y="101" text-anchor="middle" font-size="11" font-weight="700" fill="#111111">Кнопка = ${pnpBase} (−)</text>
+              </g>
+
+              <!-- Символ PNP-транзистора (центр x=195, y=82) -->
+              <circle cx="195" cy="82" r="22" fill="#ffffff" stroke="#222222" stroke-width="1.8"/>
+              <line x1="186" y1="70" x2="186" y2="94" stroke="#111111" stroke-width="3"/>
+              <line x1="173" y1="82" x2="186" y2="82" stroke="${pnpBase ? "#1a7f37" : "#222222"}" stroke-width="2"/>
+              <line x1="186" y1="76" x2="205" y2="63" stroke="#d9381e" stroke-width="2"/>
+              <polygon points="187,75 196,74 192,68" fill="#d9381e"/>
+              <line x1="205" y1="54" x2="205" y2="63" stroke="#d9381e" stroke-width="2"/>
+              <line x1="186" y1="88" x2="205" y2="101" stroke="${pnpLit ? "#d9381e" : "#222222"}" stroke-width="2"/>
+
+              <!-- Подписи выводов транзистора -->
+              <text x="163" y="75" font-size="12" font-weight="700" fill="#0b5394">Б (База)</text>
+              <text x="220" y="56" font-size="12" font-weight="700" fill="#0b5394">Э (Эмиттер)</text>
+              <text x="220" y="113" font-size="12" font-weight="700" fill="#0b5394">К (Коллектор)</text>
+
+              <!-- От Коллектора (К) провод идёт только к аноду (верхнему выводу) лампы -->
+              <polyline points="205,101 205,118 265,118 265,30 335,30" fill="none" stroke="${pnpLit ? "#d9381e" : "#222222"}" stroke-width="2.5"/>
+
+              <!-- От катода (нижнего вывода) лампы провод идёт напрямую к − батареи -->
+              <line x1="40" y1="135" x2="335" y2="135" stroke="${pnpLit ? "#d9381e" : "#222222"}" stroke-width="2.5"/>
+
+              ${renderBulbSVG(335, 80, pnpLit, pnpLit ? "#d9381e" : "#222222", pnpLit ? "#d9381e" : "#222222")}
+            </svg>
+            <div class="controls">
+              <button class="btn-input ${pnpBase ? "on" : ""}" onclick="toggleDemoTransistor('pnp')">
+                Сигнал на Базу (Б): ${pnpBase} — лампа ${pnpLit ? "горит (1)" : "не горит (0)"}
+              </button>
+            </div>
+            <div class="transistor-desc">
+              К + подключён только <b>Э</b>, кнопка <b>Б</b> тянет базу к <b>−</b>, а <b>К</b> идёт на анод лампы (катод — на <b>−</b>).
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const FUNCTIONS = [
+      {
+        id: 0,
+        ru: "Тождественный ноль (Константа 0)",
+        en: "False / Contradiction",
+        logic: "0",
+        algebra: "0",
+        outputs: [0, 0, 0, 0],
+        type: "const0",
+        hasA: false,
+        hasB: false
+      },
+      {
+        id: 1,
+        ru: "Конъюнкция (Логическое И)",
+        en: "AND (Conjunction)",
+        logic: "A ∧ B",
+        algebra: "A · B",
+        outputs: [0, 0, 0, 1],
+        type: "series",
+        hasA: true,
+        hasB: true,
+        c1: { var: "A", inv: false },
+        c2: { var: "B", inv: false }
+      },
+      {
+        id: 2,
+        ru: "Коимпликация (Запрет B)",
+        en: "Material nonimplication (A AND NOT B)",
+        logic: "A ∧ ¬B",
+        algebra: 'A · <span class="ov">B</span>',
+        outputs: [0, 0, 1, 0],
+        type: "series",
+        hasA: true,
+        hasB: true,
+        c1: { var: "A", inv: false },
+        c2: { var: "B", inv: true }
+      },
+      {
+        id: 3,
+        ru: "Повторение A",
+        en: "Projection A",
+        logic: "A",
+        algebra: "A",
+        outputs: [0, 0, 1, 1],
+        type: "single",
+        hasA: true,
+        hasB: false,
+        c1: { var: "A", inv: false }
+      },
+      {
+        id: 4,
+        ru: "Обратная коимпликация (Запрет A)",
+        en: "Converse nonimplication (NOT A AND B)",
+        logic: "¬A ∧ B",
+        algebra: '<span class="ov">A</span> · B',
+        outputs: [0, 1, 0, 0],
+        type: "series",
+        hasA: true,
+        hasB: true,
+        c1: { var: "A", inv: true },
+        c2: { var: "B", inv: false }
+      },
+      {
+        id: 5,
+        ru: "Повторение B",
+        en: "Projection B",
+        logic: "B",
+        algebra: "B",
+        outputs: [0, 1, 0, 1],
+        type: "single",
+        hasA: false,
+        hasB: true,
+        c1: { var: "B", inv: false }
+      },
+      {
+        id: 6,
+        ru: "Исключающее ИЛИ (Сложение по модулю 2)",
+        en: "XOR (Exclusive OR)",
+        logic: "A ⊕ B",
+        algebra: '<span class="ov">A</span>·B + A·<span class="ov">B</span>',
+        outputs: [0, 1, 1, 0],
+        type: "xor",
+        hasA: true,
+        hasB: true
+      },
+      {
+        id: 7,
+        ru: "Дизъюнкция (Логическое ИЛИ)",
+        en: "OR (Disjunction)",
+        logic: "A ∨ B",
+        algebra: "A + B",
+        outputs: [0, 1, 1, 1],
+        type: "parallel",
+        hasA: true,
+        hasB: true,
+        c1: { var: "A", inv: false },
+        c2: { var: "B", inv: false }
+      },
+      {
+        id: 8,
+        ru: "Стрелка Пирса (ИЛИ-НЕ)",
+        en: "NOR (Joint denial)",
+        logic: "A ↓ B  (¬(A ∨ B))",
+        algebra: '<span class="ov">A</span> · <span class="ov">B</span>',
+        outputs: [1, 0, 0, 0],
+        type: "series",
+        hasA: true,
+        hasB: true,
+        c1: { var: "A", inv: true },
+        c2: { var: "B", inv: true }
+      },
+      {
+        id: 9,
+        ru: "Эквивалентность (Равнозначность)",
+        en: "XNOR (Equivalence)",
+        logic: "A ↔ B  (A ≡ B)",
+        algebra: '<span class="ov">A</span>·<span class="ov">B</span> + A·B',
+        outputs: [1, 0, 0, 1],
+        type: "xnor",
+        hasA: true,
+        hasB: true
+      },
+      {
+        id: 10,
+        ru: "Отрицание B (Инверсия B)",
+        en: "Negation B (NOT B)",
+        logic: "¬B",
+        algebra: '<span class="ov">B</span>',
+        outputs: [1, 0, 1, 0],
+        type: "single",
+        hasA: false,
+        hasB: true,
+        c1: { var: "B", inv: true }
+      },
+      {
+        id: 11,
+        ru: "Обратная импликация",
+        en: "Converse implication (B → A)",
+        logic: "B → A  (A ∨ ¬B)",
+        algebra: 'A + <span class="ov">B</span>',
+        outputs: [1, 0, 1, 1],
+        type: "parallel",
+        hasA: true,
+        hasB: true,
+        c1: { var: "A", inv: false },
+        c2: { var: "B", inv: true }
+      },
+      {
+        id: 12,
+        ru: "Отрицание A (Инверсия A)",
+        en: "Negation A (NOT A)",
+        logic: "¬A",
+        algebra: '<span class="ov">A</span>',
+        outputs: [1, 1, 0, 0],
+        type: "single",
+        hasA: true,
+        hasB: false,
+        c1: { var: "A", inv: true }
+      },
+      {
+        id: 13,
+        ru: "Импликация (Следование)",
+        en: "Material implication (A → B)",
+        logic: "A → B  (¬A ∨ B)",
+        algebra: '<span class="ov">A</span> + B',
+        outputs: [1, 1, 0, 1],
+        type: "parallel",
+        hasA: true,
+        hasB: true,
+        c1: { var: "A", inv: true },
+        c2: { var: "B", inv: false }
+      },
+      {
+        id: 14,
+        ru: "Штрих Шеффера (И-НЕ)",
+        en: "NAND (Alternative denial)",
+        logic: "A ↑ B  (¬(A ∧ B))",
+        algebra: '<span class="ov">A</span> + <span class="ov">B</span>',
+        outputs: [1, 1, 1, 0],
+        type: "parallel",
+        hasA: true,
+        hasB: true,
+        c1: { var: "A", inv: true },
+        c2: { var: "B", inv: true }
+      },
+      {
+        id: 15,
+        ru: "Тождественная единица (Константа 1)",
+        en: "True / Tautology",
+        logic: "1",
+        algebra: "1",
+        outputs: [1, 1, 1, 1],
+        type: "const1",
+        hasA: false,
+        hasB: false
+      }
+    ];
+
+    const state = FUNCTIONS.map(() => ({ a: 0, b: 0 }));
+
+    // Диаграмма Эйлера — Венна для двух множеств A и B:
+    // Круг A: центр (82, 82), радиус R = 36
+    // Круг B: центр (128, 82), радиус R = 36
+    // Угол пересечения: cos(theta) = 23 / 36 => theta ≈ 50.28°
+    // Верхняя точка пересечения: x = 105, y = 82 - 36 * sin(50.28°) ≈ 54.31
+    // Нижняя точка пересечения:  x = 105, y = 82 + 36 * sin(50.28°) ≈ 109.69
+    function renderVennSVG(fn, a, b) {
+      const [out00, out01, out10, out11] = fn.outputs;
+      const activeIdx = a * 2 + b;
+
+      const fillOutside = out00 ? "#90caf9" : "#ffffff";
+      const fillOnlyA = out10 ? "#90caf9" : "#ffffff";
+      const fillOnlyB = out01 ? "#90caf9" : "#ffffff";
+      const fillBoth = out11 ? "#90caf9" : "#ffffff";
+
+      // Подсветка текущей активной области по выбранным входам A и B
+      let activeHighlight = "";
+      if (activeIdx === 0) {
+        activeHighlight = `
+          <path d="M 12 24 L 198 24 L 198 138 L 12 138 Z
+                   M 82 46 A 36 36 0 1 0 82 118 A 36 36 0 1 0 82 46 Z"
+                fill="none" stroke="#e67700" stroke-width="2.5" stroke-dasharray="4,2"/>
+        `;
+      } else if (activeIdx === 2) {
+        activeHighlight = `
+          <path d="M 105 54.3 A 36 36 0 1 0 105 109.7 A 36 36 0 0 1 105 54.3 Z"
+                fill="none" stroke="#e67700" stroke-width="2.8"/>
+        `;
+      } else if (activeIdx === 1) {
+        activeHighlight = `
+          <path d="M 105 54.3 A 36 36 0 1 1 105 109.7 A 36 36 0 0 0 105 54.3 Z"
+                fill="none" stroke="#e67700" stroke-width="2.8"/>
+        `;
+      } else {
+        activeHighlight = `
+          <path d="M 105 54.3 A 36 36 0 0 1 105 109.7 A 36 36 0 0 1 105 54.3 Z"
+                fill="none" stroke="#e67700" stroke-width="2.8"/>
+        `;
+      }
+
+      const activeOnes = [];
+      if (out00) activeOnes.push("вне кругов (00)");
+      if (out01) activeOnes.push("только B (01)");
+      if (out10) activeOnes.push("только A (10)");
+      if (out11) activeOnes.push("пересечение A∩B (11)");
+      const summaryText = activeOnes.length > 0
+        ? `Выход = 1: ${activeOnes.join(", ")}`
+        : "Выход = 0 нигде (пустое множество ∅)";
+
+      return `
+        <div class="venn-box">
+          <svg class="venn" width="210" height="155" viewBox="0 0 210 155">
+            <!-- Область вне кругов (00) -->
+            <rect x="12" y="24" width="186" height="114" fill="${fillOutside}" stroke="#222222" stroke-width="1.6"/>
+
+            <!-- Область только A (10): левая дуга круга A от верхней точки пересечения к нижней, затем дуга круга B обратно -->
+            <path d="M 105 54.3 A 36 36 0 1 0 105 109.7 A 36 36 0 0 1 105 54.3 Z"
+                  fill="${fillOnlyA}" stroke="#222222" stroke-width="1.4"/>
+
+            <!-- Область только B (01): правая дуга круга B от верхней точки пересечения к нижней, затем дуга круга A обратно -->
+            <path d="M 105 54.3 A 36 36 0 1 1 105 109.7 A 36 36 0 0 0 105 54.3 Z"
+                  fill="${fillOnlyB}" stroke="#222222" stroke-width="1.4"/>
+
+            <!-- Область пересечения A и B (11): линза между двумя кругами -->
+            <path d="M 105 54.3 A 36 36 0 0 1 105 109.7 A 36 36 0 0 1 105 54.3 Z"
+                  fill="${fillBoth}" stroke="#222222" stroke-width="1.4"/>
+
+            <!-- Контуры кругов A и B поверх заливки для чёткости -->
+            <circle cx="82" cy="82" r="36" fill="none" stroke="#111111" stroke-width="1.8"/>
+            <circle cx="128" cy="82" r="36" fill="none" stroke="#111111" stroke-width="1.8"/>
+
+            <!-- Пунктирная подсветка текущей выбранной комбинации (A, B) -->
+            ${activeHighlight}
+
+            <!-- Подписи множеств -->
+            <text x="20" y="38" font-size="11" fill="#555555">U</text>
+            <text x="64" y="41" text-anchor="middle" font-size="13" font-weight="700" fill="#111111">A</text>
+            <text x="146" y="41" text-anchor="middle" font-size="13" font-weight="700" fill="#111111">B</text>
+          </svg>
+          <div class="venn-caption">${summaryText}</div>
+        </div>
+      `;
+    }
+
+    function getVarValue(varName, a, b) {
+      return varName === "A" ? a : b;
+    }
+
+    function getContactClosed(contact, a, b) {
+      const val = getVarValue(contact.var, a, b);
+      return contact.inv ? (val === 0) : (val === 1);
+    }
+
+    function getKeyTypeLabel(contact) {
+      return contact.inv ? "PNP" : "NPN";
+    }
+
+    function renderHorizontalSwitch(x, y, val, contact, fnIndex, isClosed, live) {
+      const wireColor = live ? "#d9381e" : "#222222";
+      const typeTag = getKeyTypeLabel(contact);
+      const blade = isClosed
+        ? `<line x1="${x - 18}" y1="${y}" x2="${x + 18}" y2="${y}" stroke="#1a7f37" stroke-width="3.5"/>`
+        : `<line x1="${x - 18}" y1="${y}" x2="${x + 15}" y2="${y - 16}" stroke="#444444" stroke-width="3"/>`;
+
+      return `
+        <g class="clickable-switch" onclick="toggleVar(${fnIndex}, '${contact.var}')">
+          <rect x="${x - 28}" y="${y - 24}" width="56" height="58" fill="transparent"/>
+          <circle cx="${x - 18}" cy="${y}" r="3.5" fill="${wireColor}"/>
+          <circle cx="${x + 18}" cy="${y}" r="3.5" fill="${wireColor}"/>
+          ${blade}
+          <text x="${x}" y="${y + 17}" text-anchor="middle" font-size="13" font-weight="700" fill="#111111">${contact.var} (${typeTag})</text>
+        </g>
+      `;
+    }
+
+    function renderBatteryAndBulb(isLit) {
+      const activeWire = isLit ? "#d9381e" : "#222222";
+      return `
+        <line x1="40" y1="30" x2="40" y2="68" stroke="#d9381e" stroke-width="2.5"/>
+        <line x1="26" y1="68" x2="54" y2="68" stroke="#111111" stroke-width="3"/>
+        <line x1="33" y1="77" x2="47" y2="77" stroke="#111111" stroke-width="3"/>
+        <line x1="26" y1="86" x2="54" y2="86" stroke="#111111" stroke-width="3"/>
+        <line x1="33" y1="95" x2="47" y2="95" stroke="#111111" stroke-width="3"/>
+        <line x1="40" y1="95" x2="40" y2="135" stroke="#222222" stroke-width="2.5"/>
+        <text x="20" y="63" font-size="13" font-weight="700" fill="#d9381e">+</text>
+        <text x="21" y="108" font-size="14" font-weight="700" fill="#222222">−</text>
+
+        ${renderBulbSVG(310, 80, isLit, activeWire, activeWire)}
+      `;
+    }
+
+    function renderCircuitSVG(fn, fnIndex, a, b) {
+      const idx = a * 2 + b;
+      const isLit = fn.outputs[idx] === 1;
+      const topWireColor = isLit ? "#d9381e" : "#222222";
+      const bottomReturnColor = isLit ? "#d9381e" : "#222222";
+
+      let inner = "";
+
+      if (fn.type === "const0") {
+        inner = `
+          <line x1="40" y1="30" x2="155" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+          <circle cx="155" cy="30" r="3" fill="#222222"/>
+          <circle cx="195" cy="30" r="3" fill="#222222"/>
+          <line x1="195" y1="30" x2="310" y2="30" stroke="#222222" stroke-width="2.5"/>
+          <line x1="40" y1="135" x2="310" y2="135" stroke="#222222" stroke-width="2.5"/>
+          <text x="175" y="20" text-anchor="middle" font-size="12" fill="#666666">обрыв (кнопок нет)</text>
+        `;
+      } else if (fn.type === "const1") {
+        inner = `
+          <line x1="40" y1="30" x2="310" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+          <line x1="40" y1="135" x2="310" y2="135" stroke="#d9381e" stroke-width="2.5"/>
+          <text x="175" y="20" text-anchor="middle" font-size="12" fill="#666666">прямой провод (кнопок нет)</text>
+        `;
+      } else if (fn.type === "single") {
+        const val = getVarValue(fn.c1.var, a, b);
+        const isClosed = getContactClosed(fn.c1, a, b);
+        const missingNote = fn.c1.var === "A" ? "нет кнопки B" : "нет кнопки A";
+        inner = `
+          <line x1="40" y1="30" x2="157" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+          <line x1="193" y1="30" x2="310" y2="30" stroke="${topWireColor}" stroke-width="2.5"/>
+          <line x1="40" y1="135" x2="310" y2="135" stroke="${bottomReturnColor}" stroke-width="2.5"/>
+          ${renderHorizontalSwitch(175, 30, val, fn.c1, fnIndex, isClosed, isLit)}
+          <text x="175" y="115" text-anchor="middle" font-size="12" fill="#666666">(${missingNote})</text>
+        `;
+      } else if (fn.type === "series") {
+        const v1 = getVarValue(fn.c1.var, a, b);
+        const v2 = getVarValue(fn.c2.var, a, b);
+        const closed1 = getContactClosed(fn.c1, a, b);
+        const closed2 = getContactClosed(fn.c2, a, b);
+        const midColor = closed1 ? "#d9381e" : "#222222";
+        inner = `
+          <line x1="40" y1="30" x2="107" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+          <line x1="143" y1="30" x2="207" y2="30" stroke="${midColor}" stroke-width="2.5"/>
+          <line x1="243" y1="30" x2="310" y2="30" stroke="${topWireColor}" stroke-width="2.5"/>
+          <line x1="40" y1="135" x2="310" y2="135" stroke="${bottomReturnColor}" stroke-width="2.5"/>
+          ${renderHorizontalSwitch(125, 30, v1, fn.c1, fnIndex, closed1, closed1)}
+          ${renderHorizontalSwitch(225, 30, v2, fn.c2, fnIndex, closed2, isLit)}
+        `;
+      } else if (fn.type === "parallel") {
+        const v1 = getVarValue(fn.c1.var, a, b);
+        const v2 = getVarValue(fn.c2.var, a, b);
+        const closed1 = getContactClosed(fn.c1, a, b);
+        const closed2 = getContactClosed(fn.c2, a, b);
+        const cTop = closed1 ? "#d9381e" : "#222222";
+        const cBot = closed2 ? "#d9381e" : "#222222";
+        inner = `
+          <line x1="40" y1="30" x2="95" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+          <line x1="95" y1="30" x2="95" y2="82" stroke="#d9381e" stroke-width="2.5"/>
+          <circle cx="95" cy="30" r="3" fill="#d9381e"/>
+
+          <line x1="95" y1="30" x2="157" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+          <line x1="193" y1="30" x2="255" y2="30" stroke="${cTop}" stroke-width="2.5"/>
+
+          <line x1="95" y1="82" x2="157" y2="82" stroke="#d9381e" stroke-width="2.5"/>
+          <line x1="193" y1="82" x2="255" y2="82" stroke="${cBot}" stroke-width="2.5"/>
+
+          <line x1="255" y1="30" x2="255" y2="82" stroke="${isLit ? "#d9381e" : "#222222"}" stroke-width="2.5"/>
+          <circle cx="255" cy="30" r="3" fill="${isLit ? "#d9381e" : "#222222"}"/>
+          <line x1="255" y1="30" x2="310" y2="30" stroke="${topWireColor}" stroke-width="2.5"/>
+          <line x1="40" y1="135" x2="310" y2="135" stroke="${bottomReturnColor}" stroke-width="2.5"/>
+
+          ${renderHorizontalSwitch(175, 30, v1, fn.c1, fnIndex, closed1, closed1)}
+          ${renderHorizontalSwitch(175, 82, v2, fn.c2, fnIndex, closed2, closed2)}
+        `;
+      } else if (fn.type === "xor" || fn.type === "xnor") {
+        const isXor = fn.type === "xor";
+        const yA = a === 0 ? 30 : 85;
+        const yB = b === 0 ? 30 : 85;
+        const topBusActive = a === 0;
+        const botBusActive = a === 1;
+
+        const bridgeLines = isXor
+          ? `
+            <line x1="125" y1="30" x2="225" y2="85" stroke="${topBusActive ? "#d9381e" : "#222222"}" stroke-width="2.3"/>
+            <line x1="125" y1="85" x2="225" y2="30" stroke="${botBusActive ? "#d9381e" : "#222222"}" stroke-width="2.3"/>
+          `
+          : `
+            <line x1="125" y1="30" x2="225" y2="30" stroke="${topBusActive ? "#d9381e" : "#222222"}" stroke-width="2.3"/>
+            <line x1="125" y1="85" x2="225" y2="85" stroke="${botBusActive ? "#d9381e" : "#222222"}" stroke-width="2.3"/>
+          `;
+
+        inner = `
+          <line x1="40" y1="30" x2="65" y2="30" stroke="#d9381e" stroke-width="2.5"/>
+          <line x1="65" y1="30" x2="65" y2="58" stroke="#d9381e" stroke-width="2.5"/>
+          <line x1="65" y1="58" x2="90" y2="58" stroke="#d9381e" stroke-width="2.5"/>
+
+          ${bridgeLines}
+
+          <line x1="260" y1="58" x2="285" y2="58" stroke="${topWireColor}" stroke-width="2.5"/>
+          <line x1="285" y1="58" x2="285" y2="30" stroke="${topWireColor}" stroke-width="2.5"/>
+          <line x1="285" y1="30" x2="310" y2="30" stroke="${topWireColor}" stroke-width="2.5"/>
+          <line x1="40" y1="135" x2="310" y2="135" stroke="${bottomReturnColor}" stroke-width="2.5"/>
+
+          <g class="clickable-switch" onclick="toggleVar(${fnIndex}, 'A')">
+            <rect x="82" y="20" width="52" height="85" fill="transparent"/>
+            <circle cx="90" cy="58" r="3.5" fill="#d9381e"/>
+            <circle cx="125" cy="30" r="3.5" fill="${a === 0 ? "#d9381e" : "#222222"}"/>
+            <circle cx="125" cy="85" r="3.5" fill="${a === 1 ? "#d9381e" : "#222222"}"/>
+            <line x1="90" y1="58" x2="125" y2="${yA}" stroke="#1a7f37" stroke-width="3.2"/>
+            <text x="108" y="106" text-anchor="middle" font-size="13" font-weight="700" fill="#111111">A (перекл.)</text>
+          </g>
+
+          <g class="clickable-switch" onclick="toggleVar(${fnIndex}, 'B')">
+            <rect x="216" y="20" width="52" height="85" fill="transparent"/>
+            <circle cx="260" cy="58" r="3.5" fill="${topWireColor}"/>
+            <circle cx="225" cy="30" r="3.5" fill="${b === 0 ? (isLit ? "#d9381e" : "#222222") : "#222222"}"/>
+            <circle cx="225" cy="85" r="3.5" fill="${b === 1 ? (isLit ? "#d9381e" : "#222222") : "#222222"}"/>
+            <line x1="260" y1="58" x2="225" y2="${yB}" stroke="#1a7f37" stroke-width="3.2"/>
+            <text x="242" y="106" text-anchor="middle" font-size="13" font-weight="700" fill="#111111">B (перекл.)</text>
+          </g>
+        `;
+      }
+
+      return `
+        <svg class="circuit" width="350" height="155" viewBox="0 0 350 155">
+          ${renderBatteryAndBulb(isLit)}
+          ${inner}
+        </svg>
+      `;
+    }
+
+    function toggleVar(fnIndex, varName) {
+      if (varName === "A") {
+        state[fnIndex].a = 1 - state[fnIndex].a;
+      } else {
+        state[fnIndex].b = 1 - state[fnIndex].b;
+      }
+      renderCard(fnIndex);
+    }
+
+    function getButtonTypeTag(fn, varName) {
+      if (fn.type === "xor" || fn.type === "xnor") return "переключатель";
+      if (fn.c1 && fn.c1.var === varName) return fn.c1.inv ? "PNP" : "NPN";
+      if (fn.c2 && fn.c2.var === varName) return fn.c2.inv ? "PNP" : "NPN";
+      return "";
+    }
+
+    function renderControlsHtml(fn, fnIndex, a, b) {
+      if (!fn.hasA && !fn.hasB) {
+        return `<span class="no-btn-note">Кнопок на схеме нет (A = ${a}, B = ${b} не влияют на цепь)</span>`;
+      }
+
+      const btnAHtml = fn.hasA
+        ? `<button class="btn-input ${a === 1 ? "on" : ""}" onclick="toggleVar(${fnIndex}, 'A')">
+             Кнопка A = ${a} (${getButtonTypeTag(fn, "A")})
+           </button>`
+        : `<span class="no-btn-note">Нет кнопки A</span>`;
+
+      const btnBHtml = fn.hasB
+        ? `<button class="btn-input ${b === 1 ? "on" : ""}" onclick="toggleVar(${fnIndex}, 'B')">
+             Кнопка B = ${b} (${getButtonTypeTag(fn, "B")})
+           </button>`
+        : `<span class="no-btn-note">Нет кнопки B</span>`;
+
+      return `${btnAHtml} ${btnBHtml}`;
+    }
+
+    function renderCard(fnIndex) {
+      const fn = FUNCTIONS[fnIndex];
+      const { a, b } = state[fnIndex];
+      const activeRowIndex = a * 2 + b;
+      const rowsData = [
+        [0, 0, fn.outputs[0]],
+        [0, 1, fn.outputs[1]],
+        [1, 0, fn.outputs[2]],
+        [1, 1, fn.outputs[3]]
+      ];
+
+      const rowsHtml = rowsData
+        .map((r, i) => `
+          <tr class="${i === activeRowIndex ? "active-row" : ""}">
+            <td>${r[0]}</td>
+            <td>${r[1]}</td>
+            <td>${r[2]}</td>
+          </tr>
+        `)
+        .join("");
+
+      const cardEl = document.getElementById(`card-${fnIndex}`);
+      cardEl.innerHTML = `
+        <div class="card-header">
+          <div class="card-title">f<sub>${fn.id}</sub> — ${fn.ru} / ${fn.en}</div>
+          <div class="formulas">
+            <span><b>Логическая формула:</b> ${fn.logic}</span>
+            <span><b>Алгебраическая формула:</b> ${fn.algebra}</span>
+          </div>
+        </div>
+        <div class="content-row">
+          <table>
+            <thead>
+              <tr>
+                <th>Вход A</th>
+                <th>Вход B</th>
+                <th>Выход</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+          </table>
+          <div class="circuit-box">
+            ${renderCircuitSVG(fn, fnIndex, a, b)}
+            <div class="controls">
+              ${renderControlsHtml(fn, fnIndex, a, b)}
+            </div>
+          </div>
+          ${renderVennSVG(fn, a, b)}
+        </div>
+      `;
+    }
+
+    renderTransistorsIntro();
+
+    const app = document.getElementById("app");
+    FUNCTIONS.forEach((_, idx) => {
+      const div = document.createElement("div");
+      div.className = "card";
+      div.id = `card-${idx}`;
+      app.appendChild(div);
+      renderCard(idx);
+    });
+  </script></body></html>
