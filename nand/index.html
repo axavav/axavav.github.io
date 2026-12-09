@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>16 булевых функций на вентилях NAND</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0f172a;
+    }
+
+    /* Основная сетка 4x4 на весь экран (на 1920x1080 каждая ячейка ровно 480x270) */
+    .grid-16 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-rows: repeat(4, minmax(0, 1fr));
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* На узких экранах разрешаем прокрутку и адаптивную сетку */
+    @media (max-width: 1100px) {
+      html, body {
+        height: auto;
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+      .grid-16 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: auto;
+        height: auto;
+      }
+      .cell {
+        min-height: 250px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .grid-16 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Общие стили ячейки */
+    .cell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      border-right: 1px solid;
+      border-bottom: 1px solid;
+      padding: 6px 8px 6px 8px;
+    }
+
+    /* Светлая половина (axavav light grid) */
+    .cell.theme-light {
+      background-color: #f8fafc;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+      background-size: 16px 16px;
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+
+    /* Тёмная половина (AXAVAV dark grid) */
+    .cell.theme-dark {
+      background-color: #0f172a;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.1) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.1) 1px, transparent 1px);
+      background-size: 16px 16px;
+      border-color: #334155;
+      color: #f1f5f9;
+    }
+
+    /* Визуальная граница между светлой и тёмной половинами */
+    .cell.row-divider {
+      border-bottom: 2px solid #64748b;
+    }
+
+    /* Шапка ячейки */
+    .cell-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+      margin-bottom: 3px;
+      line-height: 1.1;
+    }
+
+    .cell-title-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .cell-index {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .theme-light .cell-index {
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    .theme-dark .cell-index {
+      background: #1e293b;
+      color: #cbd5e1;
+    }
+
+    .cell-name {
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cell-badges {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .badge-nand {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .theme-light .badge-nand {
+      background: #dbeafe;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+    }
+
+    .theme-dark .badge-nand {
+      background: rgba(56, 189, 248, 0.14);
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .badge-mode {
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      letter-spacing: 0.01em;
+    }
+
+    .theme-light .badge-mode {
+      background: #ffffff;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+
+    .theme-dark .badge-mode {
+      background: #1e293b;
+      color: #94a3b8;
+      border: 1px solid #475569;
+    }
+
+    /* Основная область ячейки: слева SVG-схема, справа таблица + формулы */
+    .cell-body {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      gap: 6px;
+      align-items: stretch;
+    }
+
+    .circuit-wrap {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .theme-light .circuit-wrap {
+      background: rgba(255, 255, 255, 0.55);
+      border: 1px solid rgba(203, 213, 225, 0.7);
+    }
+
+    .theme-dark .circuit-wrap {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(51, 65, 85, 0.7);
+    }
+
+    .circuit-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Правая колонка: таблица истинности и формулы */
+    .info-panel {
+      width: 118px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    /* Таблица истинности */
+    .truth-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      border-radius: 5px;
+      overflow: hidden;
+      table-layout: fixed;
+    }
+
+    .theme-light .truth-table {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .theme-dark .truth-table {
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+
+    .truth-table th,
+    .truth-table td {
+      text-align: center;
+      padding: 2px 2px;
+      line-height: 1.25;
+    }
+
+    .theme-light .truth-table th {
+      background: #f1f5f9;
+      color: #475569;
+      font-weight: 700;
+      border-bottom: 1px solid #cbd5e1;
+    }
+
+    .theme-dark .truth-table th {
+      background: #0f172a;
+      color: #94a3b8;
+      font-weight: 700;
+      border-bottom: 1px solid #334155;
+    }
+
+    .truth-table tbody tr {
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    .theme-light .truth-table tbody tr:hover {
+      background: #f1f5f9;
+    }
+
+    .theme-dark .truth-table tbody tr:hover {
+      background: #273549;
+    }
+
+    .theme-light .truth-table tbody tr.active-row {
+      background: #dbeafe;
+      color: #1e3a8a;
+      font-weight: 700;
+    }
+
+    .theme-dark .truth-table tbody tr.active-row {
+      background: rgba(14, 165, 233, 0.28);
+      color: #e0f2fe;
+      font-weight: 700;
+    }
+
+    .truth-table td.col-f-1 {
+      color: #0284c7;
+      font-weight: 700;
+    }
+
+    .theme-dark .truth-table td.col-f-1 {
+      color: #38bdf8;
+    }
+
+    /* Блок формул */
+    .formulas-box {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      line-height: 1.25;
+    }
+
+    .theme-light .formulas-box {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+    }
+
+    .theme-dark .formulas-box {
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+
+    .formula-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .formula-label {
+      font-size: 9px;
+      font-weight: 600;
+      opacity: 0.65;
+      flex-shrink: 0;
+    }
+
+    .formula-expr {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Аккуратное надчёркивание для алгебраических формул */
+    .ov {
+      display: inline-block;
+      border-top: 1.2px solid currentColor;
+      padding-top: 1px;
+      line-height: 1.05;
+    }
+
+    /* SVG-элементы axavav */
+    .wire {
+      fill: none;
+      stroke-width: 2.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke 0.14s ease, filter 0.14s ease;
+    }
+
+    .theme-light .wire.off {
+      stroke: #94a3b8;
+    }
+
+    .theme-dark .wire.off {
+      stroke: #475569;
+    }
+
+    .wire.on {
+      stroke: #0ea5e9;
+      filter: drop-shadow(0 0 3px rgba(14, 165, 233, 0.65));
+    }
+
+    .theme-dark .wire.on {
+      stroke: #38bdf8;
+      filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.85));
+    }
+
+    .jdot {
+      transition: fill 0.14s ease;
+    }
+
+    .theme-light .jdot.off {
+      fill: #94a3b8;
+    }
+
+    .theme-dark .jdot.off {
+      fill: #475569;
+    }
+
+    .jdot.on {
+      fill: #0ea5e9;
+    }
+
+    .theme-dark .jdot.on {
+      fill: #38bdf8;
+    }
+
+    /* Вентиль NAND */
+    .gate-body {
+      stroke-width: 1.8;
+      stroke-linejoin: round;
+    }
+
+    .theme-light .gate-body {
+      fill: #ffffff;
+      stroke: #334155;
+    }
+
+    .theme-dark .gate-body {
+      fill: #1e293b;
+      stroke: #cbd5e1;
+    }
+
+    .gate-pin {
+      stroke-width: 2;
+      stroke-linecap: round;
+    }
+
+    .theme-light .gate-pin {
+      stroke: #475569;
+    }
+
+    .theme-dark .gate-pin {
+      stroke: #94a3b8;
+    }
+
+    /* Кликабельный тумблер axavav */
+    .toggle-switch {
+      cursor: pointer;
+    }
+
+    .toggle-switch:hover .sw-frame {
+      stroke: #0ea5e9;
+    }
+
+    .sw-label {
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .theme-light .sw-label {
+      fill: #334155;
+    }
+
+    .theme-dark .sw-label {
+      fill: #e2e8f0;
+    }
+
+    .sw-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <main id="grid" class="grid-16" aria-label="16 булевых функций на вентилях NAND"></main>
+
+  <script>
+    /**
+     * Геометрия вентилей NAND в координатном пространстве viewBox="0 0 330 190":
+     *  - Координата (gx, gy) — левый вертикальный центр корпуса вентиля.
+     *  - Вход 1 (верхний): (gx - 6, gy - 7)
+     *  - Вход 2 (нижний):  (gx - 6, gy + 7)
+     *  - Выход:            (gx + 38, gy)
+     *  - Тумблер A: выход в (42, 55)
+     *  - Тумблер B: выход в (42, 135)
+     *  - Лампочка:  вход в (290, 95)
+     */
+
+    // Вспомогательная функция: строит ортогональное разветвление от (x1, y1) на оба входа вентиля (gx, gy)
+    function splitToGate(signal, x1, y1, gx, gy, splitX = gx - 13) {
+      const wires = [];
+      const dots = [];
+      if (y1 === gy) {
+        wires.push({ s: signal, pts: [[x1, y1], [splitX, gy]] });
+      } else {
+        wires.push({ s: signal, pts: [[x1, y1], [splitX, y1], [splitX, gy]] });
+      }
+      dots.push({ s: signal, x: splitX, y: gy });
+      wires.push({ s: signal, pts: [[splitX, gy], [splitX, gy - 7], [gx - 6, gy - 7]] });
+      wires.push({ s: signal, pts: [[splitX, gy], [splitX, gy + 7], [gx - 6, gy + 7]] });
+      return { wires, dots };
+    }
+
+    // Построитель схем для 8 базовых функций (светлая половина) и их 8 инверсий (тёмная половина)
+    function buildBaseCircuit(type, inverted) {
+      const gates = [];
+      const wires = [];
+      const dots = [];
+
+      // Координаты тумблеров и лампочки
+      const ax = 42, ay = 55;
+      const bx = 42, by = 135;
+      const bulbX = 290, bulbY = 95;
+
+      // Помощник добавления инвертора в конце
+      function appendFinalInverter(prevId, prevOutX, prevOutY, invX) {
+        const invY = 95;
+        gates.push({ id: 'inv', x: invX, y: invY, in1: prevId, in2: prevId });
+        const sp = splitToGate(prevId, prevOutX, prevOutY, invX, invY, invX - 13);
+        wires.push(...sp.wires);
+        dots.push(...sp.dots);
+        wires.push({ s: 'inv', pts: [[invX + 38, invY], [bulbX, bulbY]] });
+      }
+
+      if (type === 'NAND') {
+        const g1x = inverted ? 115 : 145;
+        gates.push({ id: 'g1', x: g1x, y: 95, in1: 'A', in2: 'B' });
+        wires.push({ s: 'A', pts: [[ax, ay], [g1x - 24, ay], [g1x - 24, 88], [g1x - 6, 88]] });
+        wires.push({ s: 'B', pts: [[bx, by], [g1x - 24, by], [g1x - 24, 102], [g1x - 6, 102]] });
+        if (inverted) {
+          appendFinalInverter('g1', g1x + 38, 95, 210);
+        } else {
+          wires.push({ s: 'g1', pts: [[g1x + 38, 95], [bulbX, bulbY]] });
+        }
+      }
+
+      else if (type === 'NOT_A') {
+        const g1x = inverted ? 115 : 145;
+        gates.push({ id: 'g1', x: g1x, y: 55, in1: 'A', in2: 'A' });
+        const sp = splitToGate('A', ax, ay, g1x, 55, g1x - 16);
+        wires.push(...sp.wires);
+        dots.push(...sp.dots);
+        if (inverted) {
+          appendFinalInverter('g1', g1x + 38, 55, 210);
+        } else {
+          wires.push({ s: 'g1', pts: [[g1x + 38, 55], [248, 55], [248, bulbY], [bulbX, bulbY]] });
+        }
+      }
+
+      else if (type === 'NOT_B') {
+        const g1x = inverted ? 115 : 145;
+        gates.push({ id: 'g1', x: g1x, y: 135, in1: 'B', in2: 'B' });
+        const sp = splitToGate('B', bx, by, g1x, 135, g1x - 16);
+        wires.push(...sp.wires);
+        dots.push(...sp.dots);
+        if (inverted) {
+          appendFinalInverter('g1', g1x + 38, 135, 210);
+        } else {
+          wires.push({ s: 'g1', pts: [[g1x + 38, 135], [248, 135], [248, bulbY], [bulbX, bulbY]] });
+        }
+      }
+
+      else if (type === 'IMP_AB') {
+        // NAND(A, NAND(B, B))
+        const g1x = inverted ? 86 : 102;
+        const g2x = inverted ? 158 : 192;
+        gates.push({ id: 'g1', x: g1x, y: 135, in1: 'B', in2: 'B' });
+        gates.push({ id: 'g2', x: g2x, y: 95, in1: 'A', in2: 'g1' });
+        const sp = splitToGate('B', bx, by, g1x, 135, g1x - 14);
+        wires.push(...sp.wires);
+        dots.push(...sp.dots);
+        wires.push({ s: 'A', pts: [[ax, ay], [g2x - 18, ay], [g2x - 18, 88], [g2x - 6, 88]] });
+        wires.push({ s: 'g1', pts: [[g1x + 38, 135], [g2x - 18, 135], [g2x - 18, 102], [g2x - 6, 102]] });
+        if (inverted) {
+          appendFinalInverter('g2', g2x + 38, 95, 232);
+        } else {
+          wires.push({ s: 'g2', pts: [[g2x + 38, 95], [bulbX, bulbY]] });
+        }
+      }
+
+      else if (type === 'IMP_BA') {
+        // NAND(NAND(A, A), B)
+        const g1x = inverted ? 86 : 102;
+        const g2x = inverted ? 158 : 192;
+        gates.push({ id: 'g1', x: g1x, y: 55, in1: 'A', in2: 'A' });
+        gates.push({ id: 'g2', x: g2x, y: 95, in1: 'g1', in2: 'B' });
+        const sp = splitToGate('A', ax, ay, g1x, 55, g1x - 14);
+        wires.push(...sp.wires);
+        dots.push(...sp.dots);
+        wires.push({ s: 'g1', pts: [[g1x + 38, 55], [g2x - 18, 55], [g2x - 18, 88], [g2x - 6, 88]] });
+        wires.push({ s: 'B', pts: [[bx, by], [g2x - 18, by], [g2x - 18, 102], [g2x - 6, 102]] });
+        if (inverted) {
+          appendFinalInverter('g2', g2x + 38, 95, 232);
+        } else {
+          wires.push({ s: 'g2', pts: [[g2x + 38, 95], [bulbX, bulbY]] });
+        }
+      }
+
+      else if (type === 'CONST_1') {
+        // NAND(A, NAND(A, A)) — B не подключён
+        const g1x = inverted ? 90 : 108;
+        const g2x = inverted ? 162 : 196;
+        gates.push({ id: 'g1', x: g1x, y: 112, in1: 'A', in2: 'A' });
+        gates.push({ id: 'g2', x: g2x, y: 80, in1: 'A', in2: 'g1' });
+
+        // Ветка от A сверху на g2 и вниз на g1
+        const branchX = 62;
+        wires.push({ s: 'A', pts: [[ax, ay], [branchX, ay]] });
+        dots.push({ s: 'A', x: branchX, y: ay });
+        wires.push({ s: 'A', pts: [[branchX, ay], [g2x - 16, ay], [g2x - 16, 73], [g2x - 6, 73]] });
+
+        const sp = splitToGate('A', branchX, ay, g1x, 112, g1x - 14);
+        wires.push(...sp.wires);
+        dots.push(...sp.dots);
+
+        wires.push({ s: 'g1', pts: [[g1x + 38, 112], [g2x - 16, 112], [g2x - 16, 87], [g2x - 6, 87]] });
+
+        if (inverted) {
+          appendFinalInverter('g2', g2x + 38, 80, 234);
+        } else {
+          wires.push({ s: 'g2', pts: [[g2x + 38, 80], [260, 80], [260, bulbY], [bulbX, bulbY]] });
+        }
+      }
+
+      else if (type === 'OR') {
+        // NAND(NAND(A, A), NAND(B, B))
+        const g1x = inverted ? 86 : 102;
+        const g3x = inverted ? 158 : 192;
+        gates.push({ id: 'g1', x: g1x, y: 55, in1: 'A', in2: 'A' });
+        gates.push({ id: 'g2', x: g1x, y: 135, in1: 'B', in2: 'B' });
+        gates.push({ id: 'g3', x: g3x, y: 95, in1: 'g1', in2: 'g2' });
+
+        const spA = splitToGate('A', ax, ay, g1x, 55, g1x - 14);
+        const spB = splitToGate('B', bx, by, g1x, 135, g1x - 14);
+        wires.push(...spA.wires, ...spB.wires);
+        dots.push(...spA.dots, ...spB.dots);
+
+        wires.push({ s: 'g1', pts: [[g1x + 38, 55], [g3x - 18, 55], [g3x - 18, 88], [g3x - 6, 88]] });
+        wires.push({ s: 'g2', pts: [[g1x + 38, 135], [g3x - 18, 135], [g3x - 18, 102], [g3x - 6, 102]] });
+
+        if (inverted) {
+          appendFinalInverter('g3', g3x + 38, 95, 232);
+        } else {
+          wires.push({ s: 'g3', pts: [[g3x + 38, 95], [bulbX, bulbY]] });
+        }
+      }
+
+      else if (type === 'XOR') {
+        // g1 = NAND(A, B); g2 = NAND(A, g1); g3 = NAND(B, g1); g4 = NAND(g2, g3)
+        const g1x = inverted ? 68 : 80;
+        const g2x = inverted ? 124 : 150;
+        const g4x = inverted ? 180 : 218;
+
+        gates.push({ id: 'g1', x: g1x, y: 95, in1: 'A', in2: 'B' });
+        gates.push({ id: 'g2', x: g2x, y: 50, in1: 'A', in2: 'g1' });
+        gates.push({ id: 'g3', x: g2x, y: 140, in1: 'g1', in2: 'B' });
+        gates.push({ id: 'g4', x: g4x, y: 95, in1: 'g2', in2: 'g3' });
+
+        // Ветвление A (верх)
+        const aSplit = 52;
+        wires.push({ s: 'A', pts: [[ax, ay], [aSplit, ay]] });
+        dots.push({ s: 'A', x: aSplit, y: ay });
+        // A -> g2 верхний вход (обходит сверху)
+        wires.push({ s: 'A', pts: [[aSplit, ay], [aSplit, 43], [g2x - 6, 43]] });
+        // A -> g1 верхний вход
+        wires.push({ s: 'A', pts: [[aSplit, ay], [aSplit, 88], [g1x - 6, 88]] });
+
+        // Ветвление B (низ)
+        const bSplit = 52;
+        wires.push({ s: 'B', pts: [[bx, by], [bSplit, by]] });
+        dots.push({ s: 'B', x: bSplit, y: by });
+        // B -> g3 нижний вход (обходит снизу)
+        wires.push({ s: 'B', pts: [[bSplit, by], [bSplit, 147], [g2x - 6, 147]] });
+        // B -> g1 нижний вход
+        wires.push({ s: 'B', pts: [[bSplit, by], [bSplit, 102], [g1x - 6, 102]] });
+
+        // Выход g1 -> g2 нижний вход и g3 верхний вход
+        const g1Split = g1x + 44;
+        wires.push({ s: 'g1', pts: [[g1x + 38, 95], [g1Split, 95]] });
+        dots.push({ s: 'g1', x: g1Split, y: 95 });
+        wires.push({ s: 'g1', pts: [[g1Split, 95], [g1Split, 57], [g2x - 6, 57]] });
+        wires.push({ s: 'g1', pts: [[g1Split, 95], [g1Split, 133], [g2x - 6, 133]] });
+
+        // Выходы g2 и g3 -> g4
+        const g4InX = g4x - 12;
+        wires.push({ s: 'g2', pts: [[g2x + 38, 50], [g4InX, 50], [g4InX, 88], [g4x - 6, 88]] });
+        wires.push({ s: 'g3', pts: [[g2x + 38, 140], [g4InX, 140], [g4InX, 102], [g4x - 6, 102]] });
+
+        if (inverted) {
+          appendFinalInverter('g4', g4x + 38, 95, 236);
+        } else {
+          wires.push({ s: 'g4', pts: [[g4x + 38, 95], [bulbX, bulbY]] });
+        }
+      }
+
+      return { gates, wires, dots };
+    }
+
+    // Описание всех 16 булевых функций (8 светлых + 8 тёмных)
+    const FUNCTIONS = [
+      // === СВЕТЛАЯ ПОЛОВИНА: БЕЗ ИНВЕРСИИ В КОНЦЕ ===
+      {
+        id: 1,
+        theme: 'light',
+        modeText: 'без инверсии в конце',
+        name: 'NAND (И-НЕ)',
+        nandCount: 1,
+        logicFormula: '¬(A ∧ B)',
+        algFormula: '<span class="ov">A·B</span>',
+        circuit: buildBaseCircuit('NAND', false)
+      },
+      {
+        id: 2,
+        theme: 'light',
+        modeText: 'без инверсии в конце',
+        name: 'NOT A (НЕ A)',
+        nandCount: 1,
+        logicFormula: '¬A',
+        algFormula: '<span class="ov">A</span>',
+        circuit: buildBaseCircuit('NOT_A', false)
+      },
+      {
+        id: 3,
+        theme: 'light',
+        modeText: 'без инверсии в конце',
+        name: 'NOT B (НЕ B)',
+        nandCount: 1,
+        logicFormula: '¬B',
+        algFormula: '<span class="ov">B</span>',
+        circuit: buildBaseCircuit('NOT_B', false)
+      },
+      {
+        id: 4,
+        theme: 'light',
+        modeText: 'без инверсии в конце',
+        name: 'A → B (Импликация)',
+        nandCount: 2,
+        logicFormula: 'A → B',
+        algFormula: '<span class="ov">A</span> + B',
+        circuit: buildBaseCircuit('IMP_AB', false)
+      },
+      {
+        id: 5,
+        theme: 'light',
+        modeText: 'без инверсии в конце',
+        name: 'B → A (Обр. импл.)',
+        nandCount: 2,
+        logicFormula: 'B → A',
+        algFormula: 'A + <span class="ov">B</span>',
+        circuit: buildBaseCircuit('IMP_BA', false)
+      },
+      {
+        id: 6,
+        theme: 'light',
+        modeText: 'без инверсии в конце',
+        name: 'Константа 1',
+        nandCount: 2,
+        logicFormula: '⊤',
+        algFormula: '1',
+        circuit: buildBaseCircuit('CONST_1', false)
+      },
+      {
+        id: 7,
+        theme: 'light',
+        modeText: 'без инверсии в конце',
+        name: 'OR (ИЛИ)',
+        nandCount: 3,
+        logicFormula: 'A ∨ B',
+        algFormula: 'A + B',
+        circuit: buildBaseCircuit('OR', false)
+      },
+      {
+        id: 8,
+        theme: 'light',
+        modeText: 'без инверсии в конце',
+        name: 'XOR (Искл. ИЛИ)',
+        nandCount: 4,
+        logicFormula: 'A ⊕ B',
+        algFormula: 'A·<span class="ov">B</span> + <span class="ov">A</span>·B',
+        circuit: buildBaseCircuit('XOR', false)
+      },
+
+      // === ТЁМНАЯ ПОЛОВИНА: С ИНВЕРСИЕЙ В КОНЦЕ ===
+      {
+        id: 9,
+        theme: 'dark',
+        modeText: 'с инверсией в конце',
+        name: 'AND (И)',
+        nandCount: 2,
+        logicFormula: 'A ∧ B',
+        algFormula: 'A · B',
+        circuit: buildBaseCircuit('NAND', true)
+      },
+      {
+        id: 10,
+        theme: 'dark',
+        modeText: 'с инверсией в конце',
+        name: 'Повтор A',
+        nandCount: 2,
+        logicFormula: 'A',
+        algFormula: 'A',
+        circuit: buildBaseCircuit('NOT_A', true)
+      },
+      {
+        id: 11,
+        theme: 'dark',
+        modeText: 'с инверсией в конце',
+        name: 'Повтор B',
+        nandCount: 2,
+        logicFormula: 'B',
+        algFormula: 'B',
+        circuit: buildBaseCircuit('NOT_B', true)
+      },
+      {
+        id: 12,
+        theme: 'dark',
+        modeText: 'с инверсией в конце',
+        name: 'Запрет B',
+        nandCount: 3,
+        logicFormula: 'A ∧ ¬B',
+        algFormula: 'A · <span class="ov">B</span>',
+        circuit: buildBaseCircuit('IMP_AB', true)
+      },
+      {
+        id: 13,
+        theme: 'dark',
+        modeText: 'с инверсией в конце',
+        name: 'Запрет A',
+        nandCount: 3,
+        logicFormula: '¬A ∧ B',
+        algFormula: '<span class="ov">A</span> · B',
+        circuit: buildBaseCircuit('IMP_BA', true)
+      },
+      {
+        id: 14,
+        theme: 'dark',
+        modeText: 'с инверсией в конце',
+        name: 'Константа 0',
+        nandCount: 3,
+        logicFormula: '⊥',
+        algFormula: '0',
+        circuit: buildBaseCircuit('CONST_1', true)
+      },
+      {
+        id: 15,
+        theme: 'dark',
+        modeText: 'с инверсией в конце',
+        name: 'NOR (ИЛИ-НЕ)',
+        nandCount: 4,
+        logicFormula: '¬(A ∨ B)',
+        algFormula: '<span class="ov">A + B</span>',
+        circuit: buildBaseCircuit('OR', true)
+      },
+      {
+        id: 16,
+        theme: 'dark',
+        modeText: 'с инверсией в конце',
+        name: 'XNOR (Эквивал.)',
+        nandCount: 5,
+        logicFormula: 'A ↔ B',
+        algFormula: 'A·B + <span class="ov">A</span>·<span class="ov">B</span>',
+        circuit: buildBaseCircuit('XOR', true)
+      }
+    ];
+
+    // Симуляция реальных вентилей NAND в топологическом порядке
+    function evaluateCircuit(circuit, aVal, bVal) {
+      const signals = { A: aVal ? 1 : 0, B: bVal ? 1 : 0 };
+      let lastOut = 0;
+      for (const gate of circuit.gates) {
+        const v1 = signals[gate.in1];
+        const v2 = signals[gate.in2];
+        const out = (v1 === 1 && v2 === 1) ? 0 : 1;
+        signals[gate.id] = out;
+        lastOut = out;
+      }
+      signals.OUT = lastOut;
+      return signals;
+    }
+
+    // Генерация SVG-кода вентиля NAND (классическая D-форма с кружком инверсии)
+    function renderNandGateSVG(g) {
+      const x = g.x;
+      const y = g.y;
+      return `
+        <g class="nand-gate" data-gate="${g.id}">
+          <line class="gate-pin" x1="${x - 6}" y1="${y - 7}" x2="${x}" y2="${y - 7}" />
+          <line class="gate-pin" x1="${x - 6}" y1="${y + 7}" x2="${x}" y2="${y + 7}" />
+          <line class="gate-pin" x1="${x + 35}" y1="${y}" x2="${x + 38}" y2="${y}" />
+          <path class="gate-body" d="M ${x},${y - 14} L ${x + 14},${y - 14} A 14,14 0 0,1 ${x + 14},${y + 14} L ${x},${y + 14} Z" />
+          <circle class="gate-body" cx="${x + 31.5}" cy="${y}" r="3.5" />
+        </g>
+      `;
+    }
+
+    // Генерация SVG-кода тумблера (toggle switch) в стиле axavav
+    function renderSwitchSVG(label, y, isDark) {
+      const frameFill = isDark ? '#1e293b' : '#ffffff';
+      const frameStroke = isDark ? '#64748b' : '#475569';
+      return `
+        <g class="toggle-switch" data-switch="${label}" role="button" tabindex="0" aria-label="Переключатель ${label}">
+          <text class="sw-label" x="6" y="${y + 4}">${label}</text>
+          <rect class="sw-frame" x="18" y="${y - 12}" width="20" height="24" rx="4" fill="${frameFill}" stroke="${frameStroke}" stroke-width="1.8" />
+          <rect class="sw-inner" x="20" y="${y - 10}" width="16" height="20" rx="2.5" fill="${isDark ? '#334155' : '#e2e8f0'}" />
+          <text class="sw-val" x="28" y="${y + 4}" text-anchor="middle" fill="${isDark ? '#cbd5e1' : '#334155'}">0</text>
+          <circle class="sw-pin" cx="42" cy="${y}" r="2.6" fill="${frameStroke}" />
+          <line x1="38" y1="${y}" x2="42" y2="${y}" stroke="${frameStroke}" stroke-width="2" />
+        </g>
+      `;
+    }
+
+    // Генерация SVG-кода лампочки накаливания в стиле axavav
+    function renderBulbSVG(isDark, uid) {
+      const cx = 307;
+      const cy = 95;
+      return `
+        <g class="bulb-group" data-bulb="1">
+          <defs>
+            <radialGradient id="bulbGlow-${uid}" cx="50%" cy="45%" r="55%">
+              <stop offset="0%" stop-color="#fef08a" stop-opacity="1" />
+              <stop offset="55%" stop-color="#facc15" stop-opacity="0.95" />
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.15" />
+            </radialGradient>
+          </defs>
+          <!-- Входной контакт лампочки -->
+          <line class="bulb-lead" x1="290" y1="${cy}" x2="295" y2="${cy}" stroke="${isDark ? '#94a3b8' : '#475569'}" stroke-width="2.2" />
+          <!-- Ореол свечения при включении -->
+          <circle class="bulb-halo" cx="${cx}" cy="${cy - 3}" r="21" fill="url(#bulbGlow-${uid})" opacity="0" />
+          <!-- Цоколь лампочки -->
+          <rect x="${cx - 6}" y="${cy + 9}" width="12" height="8" rx="2" fill="${isDark ? '#64748b' : '#94a3b8'}" stroke="${isDark ? '#94a3b8' : '#475569'}" stroke-width="1.2" />
+          <line x1="${cx - 5}" y1="${cy + 12}" x2="${cx + 5}" y2="${cy + 12}" stroke="${isDark ? '#334155' : '#64748b'}" stroke-width="1.1" />
+          <line x1="${cx - 5}" y1="${cy + 14.8}" x2="${cx + 5}" y2="${cy + 14.8}" stroke="${isDark ? '#334155' : '#64748b'}" stroke-width="1.1" />
+          <path d="M ${cx - 3.5},${cy + 17} L ${cx + 3.5},${cy + 17} L ${cx + 2},${cy + 19.5} L ${cx - 2},${cy + 19.5} Z" fill="${isDark ? '#475569' : '#64748b'}" />
+          <!-- Стеклянная колба -->
+          <circle class="bulb-glass" cx="${cx}" cy="${cy - 3}" r="13.5" fill="${isDark ? '#1e293b' : '#e2e8f0'}" stroke="${isDark ? '#94a3b8' : '#64748b'}" stroke-width="1.8" />
+          <!-- Спираль накаливания -->
+          <path class="bulb-filament" d="M ${cx - 4},${cy + 8} L ${cx - 3},${cy - 2} L ${cx - 1},${cy - 5} L ${cx + 1},${cy - 2} L ${cx + 3},${cy - 5} L ${cx + 4},${cy + 8}" fill="none" stroke="${isDark ? '#64748b' : '#94a3b8'}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+      `;
+    }
+
+    // Рендеринг всех 16 ячеек
+    const gridEl = document.getElementById('grid');
+
+    FUNCTIONS.forEach((fn, idx) => {
+      const isDark = fn.theme === 'dark';
+      const state = { A: 0, B: 0 };
+
+      // Создаём DOM ячейки
+      const cell = document.createElement('section');
+      cell.className = `cell theme-${fn.theme}${idx >= 4 && idx <= 7 ? ' row-divider' : ''}`;
+
+      // Вычисляем таблицу истинности из реальной схемы NAND
+      const rowsData = [
+        [0, 0],
+        [0, 1],
+        [1, 0],
+        [1, 1]
+      ].map(([a, b]) => {
+        const res = evaluateCircuit(fn.circuit, a, b);
+        return { a, b, f: res.OUT };
+      });
+
+      // Формируем SVG-провода, точки разветвления и вентили
+      const wiresSVG = fn.circuit.wires
+        .map((w) => {
+          const d = w.pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]},${p[1]}`).join(' ');
+          return `<path class="wire off" data-sig="${w.s}" d="${d}" />`;
+        })
+        .join('');
+
+      const dotsSVG = fn.circuit.dots
+        .map((d) => `<circle class="jdot off" data-sig="${d.s}" cx="${d.x}" cy="${d.y}" r="3.1" />`)
+        .join('');
+
+      const gatesSVG = fn.circuit.gates.map(renderNandGateSVG).join('');
+
+      cell.innerHTML = `
+        <header class="cell-header">
+          <div class="cell-title-group">
+            <span class="cell-index">${fn.id}</span>
+            <h2 class="cell-name" title="${fn.name}">${fn.name}</h2>
+          </div>
+          <div class="cell-badges">
+            <span class="badge-nand">${fn.nandCount} NAND</span>
+            <span class="badge-mode">${fn.modeText}</span>
+          </div>
+        </header>
+
+        <div class="cell-body">
+          <div class="circuit-wrap">
+            <svg class="circuit-svg" viewBox="0 0 330 190" preserveAspectRatio="xMidYMid meet">
+              <g class="layer-wires">${wiresSVG}</g>
+              <g class="layer-dots">${dotsSVG}</g>
+              <g class="layer-gates">${gatesSVG}</g>
+              ${renderSwitchSVG('A', 55, isDark)}
+              ${renderSwitchSVG('B', 135, isDark)}
+              ${renderBulbSVG(isDark, fn.id)}
+            </svg>
+          </div>
+
+          <aside class="info-panel">
+            <table class="truth-table" aria-label="Таблица истинности ${fn.name}">
+              <thead>
+                <tr>
+                  <th>A</th>
+                  <th>B</th>
+                  <th>F</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsData
+                  .map(
+                    (r, rIdx) => `
+                  <tr data-a="${r.a}" data-b="${r.b}" data-row="${rIdx}">
+                    <td>${r.a}</td>
+                    <td>${r.b}</td>
+                    <td class="${r.f ? 'col-f-1' : ''}">${r.f}</td>
+                  </tr>
+                `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+
+            <div class="formulas-box">
+              <div class="formula-row">
+                <span class="formula-label">Лог:</span>
+                <span class="formula-expr">${fn.logicFormula}</span>
+              </div>
+              <div class="formula-row">
+                <span class="formula-label">Алг:</span>
+                <span class="formula-expr">${fn.algFormula}</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      `;
+
+      gridEl.appendChild(cell);
+
+      // Кэшируем элементы внутри ячейки для быстрого обновления
+      const wireEls = cell.querySelectorAll('.wire');
+      const dotEls = cell.querySelectorAll('.jdot');
+      const swA = cell.querySelector('[data-switch="A"]');
+      const swB = cell.querySelector('[data-switch="B"]');
+      const bulbHalo = cell.querySelector('.bulb-halo');
+      const bulbGlass = cell.querySelector('.bulb-glass');
+      const bulbFilament = cell.querySelector('.bulb-filament');
+      const tableRows = cell.querySelectorAll('.truth-table tbody tr');
+
+      function updateSwitchVisual(swEl, val) {
+        const inner = swEl.querySelector('.sw-inner');
+        const txt = swEl.querySelector('.sw-val');
+        const pin = swEl.querySelector('.sw-pin');
+        txt.textContent = val;
+        if (val === 1) {
+          inner.setAttribute('fill', isDark ? '#0284c7' : '#0ea5e9');
+          txt.setAttribute('fill', '#ffffff');
+          pin.setAttribute('fill', isDark ? '#38bdf8' : '#0ea5e9');
+        } else {
+          inner.setAttribute('fill', isDark ? '#334155' : '#e2e8f0');
+          txt.setAttribute('fill', isDark ? '#cbd5e1' : '#334155');
+          pin.setAttribute('fill', isDark ? '#64748b' : '#475569');
+        }
+      }
+
+      function updateSimulation() {
+        const signals = evaluateCircuit(fn.circuit, state.A, state.B);
+
+        // Обновляем тумблеры
+        updateSwitchVisual(swA, state.A);
+        updateSwitchVisual(swB, state.B);
+
+        // Обновляем провода
+        wireEls.forEach((el) => {
+          const active = signals[el.dataset.sig] === 1;
+          el.classList.toggle('on', active);
+          el.classList.toggle('off', !active);
+        });
+
+        // Обновляем точки разветвления
+        dotEls.forEach((el) => {
+          const active = signals[el.dataset.sig] === 1;
+          el.classList.toggle('on', active);
+          el.classList.toggle('off', !active);
+        });
+
+        // Обновляем лампочку
+        const isOn = signals.OUT === 1;
+        if (isOn) {
+          bulbHalo.setAttribute('opacity', isDark ? '0.95' : '0.85');
+          bulbGlass.setAttribute('fill', '#fde047');
+          bulbGlass.setAttribute('stroke', '#d97706');
+          bulbFilament.setAttribute('stroke', '#b45309');
+        } else {
+          bulbHalo.setAttribute('opacity', '0');
+          bulbGlass.setAttribute('fill', isDark ? '#1e293b' : '#e2e8f0');
+          bulbGlass.setAttribute('stroke', isDark ? '#94a3b8' : '#64748b');
+          bulbFilament.setAttribute('stroke', isDark ? '#64748b' : '#94a3b8');
+        }
+
+        // Подсвечиваем активную строку таблицы истинности
+        const activeIdx = state.A * 2 + state.B;
+        tableRows.forEach((tr, rIdx) => {
+          tr.classList.toggle('active-row', rIdx === activeIdx);
+        });
+      }
+
+      // Обработчики кликов по тумблерам A и B
+      swA.addEventListener('click', () => {
+        state.A = state.A ? 0 : 1;
+        updateSimulation();
+      });
+
+      swB.addEventListener('click', () => {
+        state.B = state.B ? 0 : 1;
+        updateSimulation();
+      });
+
+      // Поддержка клавиатуры для тумблеров
+      swA.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          state.A = state.A ? 0 : 1;
+          updateSimulation();
+        }
+      });
+
+      swB.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          state.B = state.B ? 0 : 1;
+          updateSimulation();
+        }
+      });
+
+      // Клик по строке таблицы истинности переключает тумблеры A и B
+      tableRows.forEach((tr) => {
+        tr.addEventListener('click', () => {
+          state.A = Number(tr.dataset.a);
+          state.B = Number(tr.dataset.b);
+          updateSimulation();
+        });
+      });
+
+      // Первичная отрисовка состояния (0, 0)
+      updateSimulation();
+    });
+  </script>
+</body>
+</html>
